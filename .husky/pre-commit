@@ -1,0 +1,80 @@
+#!/bin/sh
+# ──────────────────────────────────────────────
+# Pre-commit Gatekeeper
+# agent.md의 Quality Gates를 코드 커밋 전에 강제 검증합니다.
+# ──────────────────────────────────────────────
+
+set -e
+
+WORKSPACE_APP="workspace/app"
+
+# workspace/app 이 없으면 (아직 생성 전) 스킵
+if [ ! -d "$WORKSPACE_APP" ]; then
+  echo "⏭️  workspace/app not found, skipping pre-commit checks"
+  exit 0
+fi
+
+ERRORS=0
+
+echo "🔍 Running pre-commit quality gates..."
+echo "────────────────────────────────────────"
+
+# ── Gate 1: Forbidden console.log ──
+echo "  [1/5] Checking for console.log..."
+if grep -rn "console\.log" "$WORKSPACE_APP/frontend/src/" --include="*.ts" --include="*.tsx" 2>/dev/null; then
+  echo "  ❌ FAIL: console.log found. Use datadogRum methods instead."
+  ERRORS=$((ERRORS + 1))
+else
+  echo "  ✅ PASS"
+fi
+
+# ── Gate 2: Forbidden 'any' type ──
+echo "  [2/5] Checking for 'any' type usage..."
+if grep -rn ": any" "$WORKSPACE_APP/frontend/src/" --include="*.ts" --include="*.tsx" 2>/dev/null | grep -v "node_modules" | grep -v ".d.ts"; then
+  echo "  ❌ FAIL: 'any' type found. Use proper TypeScript types."
+  ERRORS=$((ERRORS + 1))
+else
+  echo "  ✅ PASS"
+fi
+
+# ── Gate 3: Forbidden TODO/FIXME ──
+echo "  [3/5] Checking for TODO/FIXME comments..."
+if grep -rn "TODO\|FIXME" "$WORKSPACE_APP/frontend/src/" --include="*.ts" --include="*.tsx" 2>/dev/null; then
+  echo "  ❌ FAIL: TODO/FIXME comments found. Resolve before committing."
+  ERRORS=$((ERRORS + 1))
+else
+  echo "  ✅ PASS"
+fi
+
+# ── Gate 4: Hardcoded env values ──
+echo "  [4/5] Checking for hardcoded Datadog credentials..."
+if grep -rn "pub[a-f0-9]\{32\}" "$WORKSPACE_APP/frontend/src/" --include="*.ts" --include="*.tsx" 2>/dev/null; then
+  echo "  ❌ FAIL: Hardcoded Datadog client token detected."
+  ERRORS=$((ERRORS + 1))
+else
+  echo "  ✅ PASS"
+fi
+
+# ── Gate 5: enableExperimentalFeatures 존재 확인 ──
+echo "  [5/5] Checking enableExperimentalFeatures is set..."
+if [ -f "$WORKSPACE_APP/frontend/src/datadog.ts" ]; then
+  if ! grep -q "enableExperimentalFeatures" "$WORKSPACE_APP/frontend/src/datadog.ts" 2>/dev/null; then
+    echo "  ❌ FAIL: enableExperimentalFeatures missing in datadog.ts"
+    ERRORS=$((ERRORS + 1))
+  else
+    echo "  ✅ PASS"
+  fi
+else
+  echo "  ⏭️  datadog.ts not found yet, skipping"
+fi
+
+echo "────────────────────────────────────────"
+
+if [ "$ERRORS" -gt 0 ]; then
+  echo "❌ Pre-commit failed: $ERRORS quality gate(s) violated."
+  echo "   Fix the issues above and try again."
+  exit 1
+fi
+
+echo "✅ All quality gates passed."
+exit 0

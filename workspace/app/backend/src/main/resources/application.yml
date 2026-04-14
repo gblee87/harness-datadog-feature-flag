@@ -1,0 +1,15 @@
+server:
+  port: 8080
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+spring:
+  application:
+    name: ff-harness-api
+datadog:
+  api-key: ${DD_API_KEY:}
+  app-key: ${DD_APP_KEY:}
+  site: ${DD_SITE:datadoghq.com}
+  env: ${DD_ENV:demo}
